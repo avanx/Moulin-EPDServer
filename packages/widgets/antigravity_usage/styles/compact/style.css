@@ -1,0 +1,80 @@
+.usage {
+    width: 100%;
+    height: 100%;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.config-show-border .usage {
+    border: 2px solid;
+    border-radius: 10px;
+}
+
+.usage header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    font-weight: 700;
+    font-size: 15px;
+}
+
+.usage header small {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 1px 4px;
+    border: 1px solid #000;
+}
+
+.groups {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    min-height: 0;
+}
+
+.group {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 4px;
+    padding: 0 6px;
+}
+
+.group + .group {
+    border-left: 1px solid #000;
+}
+
+.group h3 {
+    margin: 0;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    white-space: nowrap;
+}
+
+.metrics {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+}
+
+.metrics div {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.metrics strong {
+    font-size: clamp(18px, 24vh, 32px);
+    line-height: 1.1;
+}
+
+.metrics small {
+    font-size: 11px;
+    font-weight: 700;
+}

@@ -23,7 +23,16 @@ import { isSilentAt, isValidClock, isValidTimeZone } from "../silent-time.js";
 import { runDataSource } from "../widgets/data-runner.js";
 import { registry } from "../widgets/registry.js";
 import { createClaudeAuthorization, exchangeClaudeAuthorization, parseClaudeOAuthCredentials } from "../claude-oauth.js";
-import { releaseClaudeSessionQuarantine, releaseCursorSessionQuarantine } from "../widgets/services.js";
+import {
+  createAntigravityAuthorization,
+  exchangeAntigravityAuthorization,
+  parseAntigravityOAuthCredentials,
+} from "../antigravity-oauth.js";
+import {
+  releaseAntigravitySessionQuarantine,
+  releaseClaudeSessionQuarantine,
+  releaseCursorSessionQuarantine,
+} from "../widgets/services.js";
 import {
   expireSharedSources, expireSharedSourcesUsingSecret, loadSharedSource, mergeSharedConfig, readSharedSource,
   sharedRefreshSeconds, type SharedDataSource,
@@ -51,8 +60,8 @@ function pluginSupportsColorMode(type: string, colorMode: string): boolean {
   }
 }
 
-const knownProviderTypes = new Set(["cursor_usage", "claude_usage", "weather", "weather-qweather", "weather-qweather-daily", "bambu_print", "klipper_print"]);
-const secretPurposes = new Set(["general_key", "cursor_session", "qweather_jwt", "claude_oauth"]);
+const knownProviderTypes = new Set(["cursor_usage", "claude_usage", "antigravity_usage", "weather", "weather-qweather", "weather-qweather-daily", "bambu_print", "klipper_print"]);
+const secretPurposes = new Set(["general_key", "cursor_session", "qweather_jwt", "claude_oauth", "antigravity_oauth"]);
 
 function providerCacheKey(widget: Widget): string | undefined {
   const value = widget.config;
@@ -110,6 +119,10 @@ function providerCacheKey(widget: Widget): string | undefined {
     const secretId = String(value.secret_id ?? "");
     return secretId ? `widget:claude_usage:claude:usage:${secretId}` : undefined;
   }
+  if (widget.widgetType === "antigravity_usage") {
+    const secretId = String(value.secret_id ?? "");
+    return secretId ? `widget:antigravity_usage:antigravity:usage:${secretId}` : undefined;
+  }
   return undefined;
 }
 
@@ -135,11 +148,24 @@ function deleteClaudeUsageCache(id: string, name: string): void {
   }
 }
 
+function antigravityUsageCacheKeys(id: string, name: string): string[] {
+  const refs = new Set([id, name].filter((value) => value.length > 0));
+  return [...refs].map((ref) => `widget:antigravity_usage:antigravity:usage:${ref}`);
+}
+
+function deleteAntigravityUsageCache(id: string, name: string): void {
+  for (const cacheKey of antigravityUsageCacheKeys(id, name)) {
+    db.delete(providerStates).where(eq(providerStates.cacheKey, cacheKey)).run();
+  }
+}
+
 function releaseSecretProviderState(id: string, name: string, ownerId: string): void {
   releaseCursorSessionQuarantine(id);
   releaseClaudeSessionQuarantine(id);
+  releaseAntigravitySessionQuarantine(id);
   deleteCursorUsageCache(id, name);
   deleteClaudeUsageCache(id, name);
+  deleteAntigravityUsageCache(id, name);
   expireSharedSourcesUsingSecret(ownerId, [id, name]);
 }
 
@@ -954,6 +980,22 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
       return fail(reply, 422, error instanceof Error ? error.message : "Claude authorization failed");
     }
   });
+  app.post(`${prefix}/secrets/antigravity/authorize`, async (request, reply) => {
+    if (!await requireUser(request, reply)) return;
+    return createAntigravityAuthorization();
+  });
+  app.post(`${prefix}/secrets/antigravity/token`, async (request, reply) => {
+    if (!await requireUser(request, reply)) return;
+    const body = object(request.body);
+    const callbackUrl = String(body.callbackUrl ?? "");
+    const state = String(body.state ?? "");
+    if (!callbackUrl || !state) return fail(reply, 422, "Callback URL and state are required");
+    try {
+      return { value: await exchangeAntigravityAuthorization(callbackUrl, state) };
+    } catch (error) {
+      return fail(reply, 422, error instanceof Error ? error.message : "Antigravity authorization failed");
+    }
+  });
   app.get(`${prefix}/secrets/:secretId/public-key`, async (request, reply) => {
     const user = await requireUser(request, reply); if (!user) return;
     const id = String((request.params as Json).secretId);
@@ -983,6 +1025,13 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
         parseClaudeOAuthCredentials(value);
       } catch (error) {
         return fail(reply, 422, error instanceof Error ? error.message : "Invalid Claude credentials");
+      }
+    }
+    if (purpose === "antigravity_oauth") {
+      try {
+        parseAntigravityOAuthCredentials(value);
+      } catch (error) {
+        return fail(reply, 422, error instanceof Error ? error.message : "Invalid Antigravity credentials");
       }
     }
     const owned = and(eq(secrets.ownerId, user.id), eq(secrets.name, name));

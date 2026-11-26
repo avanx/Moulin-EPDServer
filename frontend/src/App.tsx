@@ -229,16 +229,24 @@ function purposeLabelKey(purpose: string): string {
   if (purpose === 'cursor_session') return 'purposeCursorSession'
   if (purpose === 'qweather_jwt') return 'purposeQweatherJwt'
   if (purpose === 'claude_oauth') return 'purposeClaudeOauth'
+  if (purpose === 'antigravity_oauth') return 'purposeAntigravityOauth'
   return 'purposeGeneralKey'
 }
 
-const defaultSecretNames = new Set(['general-key', 'cursor-session', 'qweather-ed25519', 'claude-oauth'])
+const defaultSecretNames = new Set(['general-key', 'cursor-session', 'qweather-ed25519', 'claude-oauth', 'antigravity-oauth'])
 
 function defaultSecretName(purpose: string): string {
   if (purpose === 'qweather_jwt') return 'qweather-ed25519'
   if (purpose === 'cursor_session') return 'cursor-session'
   if (purpose === 'claude_oauth') return 'claude-oauth'
+  if (purpose === 'antigravity_oauth') return 'antigravity-oauth'
   return 'general-key'
+}
+
+function expiredSecretMessageKey(purpose: string): string {
+  if (purpose === 'claude_oauth') return 'claudeSessionExpired'
+  if (purpose === 'antigravity_oauth') return 'antigravitySessionExpired'
+  return 'cursorSessionExpired'
 }
 
 function CurlTokenImport({ onToken }: { onToken: (token: string) => void }) {
@@ -315,7 +323,13 @@ function QWeatherKeyPairPanel({
   </div>
 }
 
-function ClaudeOAuthPanel({ onCredentials }: { onCredentials: (value: string) => void }) {
+function OAuthSecretPanel({
+  provider,
+  onCredentials,
+}: {
+  provider: 'claude' | 'antigravity'
+  onCredentials: (value: string) => void
+}) {
   const { t } = useTranslation()
   const [authorizationUrl, setAuthorizationUrl] = useState('')
   const [state, setAuthState] = useState('')
@@ -323,8 +337,10 @@ function ClaudeOAuthPanel({ onCredentials }: { onCredentials: (value: string) =>
   const [error, setError] = useState('')
   const [ready, setReady] = useState(false)
   const [copied, setCopied] = useState(false)
+  const hintKey = provider === 'antigravity' ? 'antigravityOAuthHint' : 'claudeOAuthHint'
+  const callbackPlaceholderKey = provider === 'antigravity' ? 'antigravityCallbackPlaceholder' : 'claudeCallbackPlaceholder'
   const authorize = useMutation({
-    mutationFn: () => api<{ authorizationUrl: string; state: string }>('/api/v1/admin/secrets/claude/authorize', { method: 'POST' }),
+    mutationFn: () => api<{ authorizationUrl: string; state: string }>(`/api/v1/admin/secrets/${provider}/authorize`, { method: 'POST' }),
     onSuccess: (data) => {
       setError('')
       setReady(false)
@@ -336,7 +352,7 @@ function ClaudeOAuthPanel({ onCredentials }: { onCredentials: (value: string) =>
     onError: (reason) => setError(String(reason)),
   })
   const exchange = useMutation({
-    mutationFn: () => api<{ value: string }>('/api/v1/admin/secrets/claude/token', {
+    mutationFn: () => api<{ value: string }>(`/api/v1/admin/secrets/${provider}/token`, {
       method: 'POST',
       body: JSON.stringify({ callbackUrl, state }),
     }),
@@ -352,7 +368,7 @@ function ClaudeOAuthPanel({ onCredentials }: { onCredentials: (value: string) =>
   })
 
   return <div className="curl-import">
-    <p className="muted">{t('claudeOAuthHint')}</p>
+    <p className="muted">{t(hintKey)}</p>
     <Button type="button" variant="outline" disabled={authorize.isPending} onClick={() => authorize.mutate()}>
       <KeyRound size={16} />{authorize.isPending ? t('claudeStartingAuth') : t('claudeStartAuth')}
     </Button>
@@ -377,7 +393,7 @@ function ClaudeOAuthPanel({ onCredentials }: { onCredentials: (value: string) =>
           rows={3}
           value={callbackUrl}
           onChange={event => setCallbackUrl(event.target.value)}
-          placeholder={t('claudeCallbackPlaceholder')}
+          placeholder={t(callbackPlaceholderKey)}
           spellCheck={false}
         />
       </Field>
@@ -451,7 +467,8 @@ function SecretUpdateDialog({ secret, close }: { secret: StoredSecret; close: ()
     <p className="muted">{secret.name}</p>
     {secret.purpose === 'cursor_session' && <CurlTokenImport onToken={setValue} />}
     {secret.purpose === 'qweather_jwt' && <QWeatherKeyPairPanel onPrivateKey={setValue} publicKey={publicKey} onPublicKey={setPublicKey} />}
-    {secret.purpose === 'claude_oauth' && <ClaudeOAuthPanel onCredentials={setValue} />}
+    {secret.purpose === 'claude_oauth' && <OAuthSecretPanel provider="claude" onCredentials={setValue} />}
+    {secret.purpose === 'antigravity_oauth' && <OAuthSecretPanel provider="antigravity" onCredentials={setValue} />}
     <Field label={t('newSecretValue')}><textarea name="value" rows={7} autoFocus required value={value} onChange={event => setValue(event.target.value)} placeholder={t('pasteNewSecret')} /></Field>
     {update.error && <p className="error">{String(update.error)}</p>}
     <div className="dialog-actions"><Button type="button" variant="outline" onClick={close}>{t('cancel')}</Button><Button type="submit" disabled={update.isPending}><Save size={16} />{update.isPending ? t('updating') : t('update')}</Button></div>
@@ -517,11 +534,13 @@ function SecretsPage() {
             <option value="cursor_session">{t('purposeCursorSession')}</option>
             <option value="qweather_jwt">{t('purposeQweatherJwt')}</option>
             <option value="claude_oauth">{t('purposeClaudeOauth')}</option>
+            <option value="antigravity_oauth">{t('purposeAntigravityOauth')}</option>
           </select>
         </Field>
         {purpose === 'cursor_session' && <CurlTokenImport key={importReset} onToken={setSecretValue} />}
         {purpose === 'qweather_jwt' && <QWeatherKeyPairPanel key={importReset} onPrivateKey={setSecretValue} publicKey={publicKey} onPublicKey={setPublicKey} />}
-        {purpose === 'claude_oauth' && <ClaudeOAuthPanel key={importReset} onCredentials={setSecretValue} />}
+        {purpose === 'claude_oauth' && <OAuthSecretPanel key={`claude-${importReset}`} provider="claude" onCredentials={setSecretValue} />}
+        {purpose === 'antigravity_oauth' && <OAuthSecretPanel key={`antigravity-${importReset}`} provider="antigravity" onCredentials={setSecretValue} />}
         <Field label={t('secretValue')}>
           <textarea name="value" rows={5} required value={secretValue} onChange={event => setSecretValue(event.target.value)} spellCheck={false} />
         </Field>
@@ -534,7 +553,7 @@ function SecretsPage() {
           <div className="secret-details">
             <button type="button" className="secret-copy" title={t('copySecretName')} onClick={() => void copySecret(secret.name, t('secretNameCopied'))}><b>{secret.name}</b></button>
             <p>{t(purposeLabelKey(secret.purpose))} · ID: <button type="button" className="secret-copy secret-id" title={t('copySecretId')} onClick={() => void copySecret(secret.id, t('secretIdCopied'))}>{secret.id}</button> · {new Date(secret.updated_at).toLocaleString()}</p>
-            {secret.disabled_reason === 'token_expired' && <p className="error">{t(secret.purpose === 'claude_oauth' ? 'claudeSessionExpired' : 'cursorSessionExpired')}</p>}
+            {secret.disabled_reason === 'token_expired' && <p className="error">{t(expiredSecretMessageKey(secret.purpose))}</p>}
           </div>
           <div className="secret-actions">
             {secret.purpose === 'qweather_jwt' && <Button type="button" variant="outline" onClick={() => setPublicKeySecret(secret)}><KeyRound size={15} />{t('viewPublicKey')}</Button>}

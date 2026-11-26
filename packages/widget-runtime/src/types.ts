@@ -100,12 +100,33 @@ export interface ClaudeCodeUsage {
   sevenDayResetsAt: string | null;
 }
 
+export interface AntigravityUsageOptions {
+  secretId: string;
+}
+
+export interface AntigravityQuotaWindow {
+  usedPercent: number;
+  remainingPercent: number;
+  resetsAt: string | null;
+}
+
+export interface AntigravityModelGroupUsage {
+  fiveHour: AntigravityQuotaWindow;
+  weekly: AntigravityQuotaWindow;
+}
+
+export interface AntigravityUsage {
+  gemini: AntigravityModelGroupUsage;
+  claudeGpt: AntigravityModelGroupUsage;
+}
+
 export interface WidgetDataServices {
   request(input: string, init?: WidgetRequestInit): Promise<Response>;
   getSecret(idOrName: string): Promise<string>;
   bambuPrinterStatus(options: BambuPrinterStatusOptions): Promise<BambuPrinterStatus>;
   klipperPrinterStatus(options: KlipperPrinterStatusOptions): Promise<KlipperPrinterStatus>;
   claudeCodeUsage(options: ClaudeCodeUsageOptions): Promise<ClaudeCodeUsage>;
+  antigravityUsage(options: AntigravityUsageOptions): Promise<AntigravityUsage>;
   cachedProvider<T>(
     key: string,
     options: { ttlSeconds: number; staleSeconds?: number },

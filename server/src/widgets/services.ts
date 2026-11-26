@@ -13,6 +13,15 @@ import {
   serializeClaudeOAuthCredentials,
   type ClaudeCodeUsage,
 } from "../claude-oauth.js";
+import {
+  AntigravityAuthError,
+  antigravityTokenNeedsRefresh,
+  fetchAntigravityUsage,
+  parseAntigravityOAuthCredentials,
+  refreshAntigravityAccessToken,
+  serializeAntigravityOAuthCredentials,
+  type AntigravityUsage,
+} from "../antigravity-oauth.js";
 import { databaseTimestampMillis, decryptSecret, encryptSecret } from "../security.js";
 
 interface BambuPrinterStatusOptions {
@@ -64,6 +73,9 @@ const quarantinedCursorSecrets = new Set<string>();
 /** Secret ids whose Claude OAuth grant must not be refreshed again until the user replaces it. */
 const quarantinedClaudeSecrets = new Set<string>();
 const claudeSecretLocks = new Map<string, Promise<void>>();
+/** Secret ids whose Antigravity OAuth grant must not be refreshed again until the user replaces it. */
+const quarantinedAntigravitySecrets = new Set<string>();
+const antigravitySecretLocks = new Map<string, Promise<void>>();
 
 export function releaseCursorSessionQuarantine(secretId: string): void {
   quarantinedCursorSecrets.delete(secretId);
@@ -71,6 +83,10 @@ export function releaseCursorSessionQuarantine(secretId: string): void {
 
 export function releaseClaudeSessionQuarantine(secretId: string): void {
   quarantinedClaudeSecrets.delete(secretId);
+}
+
+export function releaseAntigravitySessionQuarantine(secretId: string): void {
+  quarantinedAntigravitySecrets.delete(secretId);
 }
 
 function withClaudeSecretLock<T>(secretId: string, action: () => Promise<T>): Promise<T> {
@@ -87,6 +103,24 @@ function withClaudeSecretLock<T>(secretId: string, action: () => Promise<T>): Pr
     } finally {
       release();
       if (claudeSecretLocks.get(secretId) === tail) claudeSecretLocks.delete(secretId);
+    }
+  });
+}
+
+function withAntigravitySecretLock<T>(secretId: string, action: () => Promise<T>): Promise<T> {
+  const previous = antigravitySecretLocks.get(secretId) ?? Promise.resolve();
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const tail = previous.then(() => gate, () => gate);
+  antigravitySecretLocks.set(secretId, tail);
+  return previous.catch(() => undefined).then(async () => {
+    try {
+      return await action();
+    } finally {
+      release();
+      if (antigravitySecretLocks.get(secretId) === tail) antigravitySecretLocks.delete(secretId);
     }
   });
 }
@@ -276,6 +310,81 @@ export class WidgetServices {
       } catch (error) {
         if (error instanceof ClaudeAuthError) {
           this.quarantineClaudeSession(secretId);
+          throw new Error("TOKEN_EXPIRED");
+        }
+        throw error;
+      }
+    });
+  }
+
+  /** True when this owner's Antigravity grant must not be presented to Google. */
+  isAntigravitySessionQuarantined(idOrName: string): boolean {
+    const row = this.ownedSecret(idOrName);
+    if (!row || row.purpose !== "antigravity_oauth") return false;
+    if (quarantinedAntigravitySecrets.has(row.id) || row.disabledReason === "token_expired") {
+      quarantinedAntigravitySecrets.add(row.id);
+      return true;
+    }
+    return false;
+  }
+
+  /** Stop further Antigravity token refreshes for this secret. The in-memory set is updated before the database write. */
+  quarantineAntigravitySession(idOrName: string): void {
+    const row = this.ownedSecret(idOrName);
+    if (!row || row.purpose !== "antigravity_oauth") return;
+    quarantinedAntigravitySecrets.add(row.id);
+    if (row.disabledReason === "token_expired") return;
+    db.update(secrets).set({ disabledReason: "token_expired" }).where(eq(secrets.id, row.id)).run();
+  }
+
+  async antigravityUsage(options: { secretId: string }): Promise<AntigravityUsage> {
+    const secretId = options.secretId.trim();
+    if (!secretId) throw new Error("Antigravity secret is not configured");
+    return withAntigravitySecretLock(secretId, async () => {
+      if (this.isAntigravitySessionQuarantined(secretId)) throw new Error("TOKEN_EXPIRED");
+      const row = this.ownedSecret(secretId);
+      if (!row || row.purpose !== "antigravity_oauth") {
+        throw new Error("Antigravity secret is not configured");
+      }
+      let credentials = parseAntigravityOAuthCredentials(decryptSecret(row.encryptedValue));
+      let refreshed = false;
+      const refreshAndPersist = async () => {
+        try {
+          credentials = await refreshAntigravityAccessToken(credentials);
+        } catch (error) {
+          if (error instanceof AntigravityAuthError) {
+            this.quarantineAntigravitySession(secretId);
+            throw new Error("TOKEN_EXPIRED");
+          }
+          throw error;
+        }
+        refreshed = true;
+        db.update(secrets).set({
+          encryptedValue: encryptSecret(serializeAntigravityOAuthCredentials(credentials)),
+          disabledReason: null,
+          updatedAt: timestamp(),
+        }).where(eq(secrets.id, row.id)).run();
+      };
+      if (antigravityTokenNeedsRefresh(credentials)) {
+        await refreshAndPersist();
+      }
+      try {
+        return await fetchAntigravityUsage(credentials.accessToken);
+      } catch (error) {
+        if (error instanceof AntigravityAuthError && !refreshed) {
+          await refreshAndPersist();
+          try {
+            return await fetchAntigravityUsage(credentials.accessToken);
+          } catch (retryError) {
+            if (retryError instanceof AntigravityAuthError) {
+              this.quarantineAntigravitySession(secretId);
+              throw new Error("TOKEN_EXPIRED");
+            }
+            throw retryError;
+          }
+        }
+        if (error instanceof AntigravityAuthError) {
+          this.quarantineAntigravitySession(secretId);
           throw new Error("TOKEN_EXPIRED");
         }
         throw error;

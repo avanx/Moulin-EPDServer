@@ -1,0 +1,63 @@
+{
+    "type": "antigravity_usage",
+    "title": {
+        "zh-CN": "Antigravity 用量",
+        "en": "Antigravity usage"
+    },
+    "description": {
+        "zh-CN": "显示 Antigravity 的 Gemini 与 Claude & GPT 模型的 5 小时与每周用量",
+        "en": "Display Antigravity 5-hour and weekly usage for Gemini and Claude & GPT models"
+    },
+    "version": "1.0.0",
+    "defaultStyle": "default",
+    "supportsMock": true,
+    "mockConfig": {
+        "style_id": "default",
+        "secret_id": "mock",
+        "title": "Antigravity Usage",
+        "display_mode": "used",
+        "show_border": true,
+        "cache_minutes": 15
+    },
+    "mockData": {
+        "gemini": {
+            "fiveHour": {
+                "usedPercent": 22.0,
+                "remainingPercent": 78.0,
+                "resetsAt": "2026-11-26T18:00:00.000Z"
+            },
+            "weekly": {
+                "usedPercent": 35.0,
+                "remainingPercent": 65.0,
+                "resetsAt": "2026-12-01T00:00:00.000Z"
+            }
+        },
+        "claudeGpt": {
+            "fiveHour": {
+                "usedPercent": 48.0,
+                "remainingPercent": 52.0,
+                "resetsAt": "2026-11-26T19:30:00.000Z"
+            },
+            "weekly": {
+                "usedPercent": 16.0,
+                "remainingPercent": 84.0,
+                "resetsAt": "2026-12-01T00:00:00.000Z"
+            }
+        },
+        "_mock": true
+    },
+    "externalData": {
+        "provider": "antigravity-oauth-usage",
+        "cacheSeconds": 900,
+        "staleSeconds": 86400,
+        "secretConfigField": "secret_id",
+        "sharedFields": [
+            "secret_id",
+            "cache_minutes"
+        ],
+        "description": {
+            "zh-CN": "使用 Antigravity OAuth 凭据请求 Gemini 与 Claude & GPT 的 5 小时与每周用量",
+            "en": "Uses Antigravity OAuth credentials for Gemini and Claude & GPT 5-hour and weekly usage"
+        }
+    }
+}

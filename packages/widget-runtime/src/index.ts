@@ -1,6 +1,10 @@
 export { buildRenderDocument } from "./build-render-document";
 export { FIXED_WIDGET_CSS } from "./fixed-css";
 export type {
+  AntigravityModelGroupUsage,
+  AntigravityQuotaWindow,
+  AntigravityUsage,
+  AntigravityUsageOptions,
   BambuPrinterStatus,
   BambuPrinterStatusOptions,
   ClaudeCodeUsage,

@@ -1,0 +1,104 @@
+{
+    "sections": [
+        {
+            "title": {
+                "zh-CN": "账户",
+                "en": "Account"
+            },
+            "description": {
+                "zh-CN": "在密钥管理中选择用途「Antigravity」，完成 Google OAuth 授权后保存。",
+                "en": "In Secrets, choose purpose Antigravity, finish Google OAuth authorization, and save."
+            },
+            "fields": [
+                "secret_id"
+            ]
+        },
+        {
+            "title": {
+                "zh-CN": "卡片显示",
+                "en": "Card display"
+            },
+            "fields": [
+                "title",
+                "display_mode",
+                "show_border",
+                "cache_minutes"
+            ]
+        }
+    ],
+    "fields": {
+        "secret_id": {
+            "control": "text",
+            "label": {
+                "zh-CN": "密钥 ID 或名称",
+                "en": "Secret ID or name"
+            },
+            "placeholder": {
+                "zh-CN": "例如 antigravity-oauth",
+                "en": "For example, antigravity-oauth"
+            },
+            "help": {
+                "zh-CN": "填写密钥管理中显示的 ID 或名称，不要在这里填写 Token；详细步骤见 antigravity_usage/README.md",
+                "en": "Enter the ID or name shown in Secrets, not the token itself. See antigravity_usage/README.md for detailed steps."
+            }
+        },
+        "title": {
+            "control": "text",
+            "label": {
+                "zh-CN": "卡片标题",
+                "en": "Card title"
+            }
+        },
+        "display_mode": {
+            "control": "segmented",
+            "label": {
+                "zh-CN": "显示比例",
+                "en": "Percentage mode"
+            },
+            "options": [
+                {
+                    "value": "used",
+                    "label": {
+                        "zh-CN": "已用",
+                        "en": "Used"
+                    }
+                },
+                {
+                    "value": "remaining",
+                    "label": {
+                        "zh-CN": "剩余",
+                        "en": "Remaining"
+                    }
+                }
+            ]
+        },
+        "show_border": {
+            "control": "toggle",
+            "label": {
+                "zh-CN": "显示外框（紧凑数字）",
+                "en": "Show outer border (compact style)"
+            }
+        },
+        "cache_minutes": {
+            "control": "range",
+            "label": {
+                "zh-CN": "更新间隔",
+                "en": "Refresh interval"
+            },
+            "min": 5,
+            "max": 120,
+            "step": 5,
+            "suffix": {
+                "zh-CN": " 分钟",
+                "en": " min"
+            }
+        }
+    },
+    "style": {
+        "accent": "#1d4ed8",
+        "surface": "#eff6ff",
+        "border": "#bfdbfe",
+        "label": "#1e3a8a",
+        "radius": 10
+    }
+}

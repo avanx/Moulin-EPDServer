@@ -1,7 +1,7 @@
 type RpcRequest = {
   kind: "rpc";
   id: string;
-  method: "request" | "getSecret" | "bambuPrinterStatus" | "klipperPrinterStatus" | "claudeCodeUsage" | "cacheRead" | "cacheSuccess" | "cacheFailure";
+  method: "request" | "getSecret" | "bambuPrinterStatus" | "klipperPrinterStatus" | "claudeCodeUsage" | "antigravityUsage" | "cacheRead" | "cacheSuccess" | "cacheFailure";
   args: unknown[];
 };
 
@@ -113,6 +113,18 @@ async function execute(message: RunRequest): Promise<void> {
           sevenDayPercent: number;
           fiveHourResetsAt: string | null;
           sevenDayResetsAt: string | null;
+        };
+      },
+      async antigravityUsage(options: { secretId: string }) {
+        return await rpc("antigravityUsage", options) as {
+          gemini: {
+            fiveHour: { usedPercent: number; remainingPercent: number; resetsAt: string | null };
+            weekly: { usedPercent: number; remainingPercent: number; resetsAt: string | null };
+          };
+          claudeGpt: {
+            fiveHour: { usedPercent: number; remainingPercent: number; resetsAt: string | null };
+            weekly: { usedPercent: number; remainingPercent: number; resetsAt: string | null };
+          };
         };
       },
       async cachedProvider<T>(
