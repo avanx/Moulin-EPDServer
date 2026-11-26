@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { PanelLayout } from "../color-modes.js";
+import type { SilentWeeklySchedule } from "../silent-time.js";
 import {
   index,
   integer,
@@ -68,6 +69,7 @@ export const screens = sqliteTable("screens", {
   silentEnabled: integer("silent_enabled", { mode: "boolean" }).notNull().default(false),
   silentStart: text("silent_start", { length: 5 }).notNull().default("22:00"),
   silentEnd: text("silent_end", { length: 5 }).notNull().default("07:00"),
+  silentSchedule: text("silent_schedule", { mode: "json" }).$type<SilentWeeklySchedule | null>(),
   enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
   currentSnapshotId: uuid("current_snapshot_id"),
   ...timestampColumns,

@@ -6,7 +6,7 @@ import { Rnd } from 'react-rnd'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useRoute } from 'wouter'
 import { api, apiBlob, compatibleStyles, filterMetaFields, isStyleCompatible } from '../../api'
-import type { AlignmentMargin, PluginMeta, Screen, ScreenDocument, SharedDataSource, Widget, WidgetMeta } from '../../api'
+import type { AlignmentMargin, PluginMeta, Screen, ScreenDocument, SharedDataSource, SilentDayKey, SilentDayRule, SilentWeeklySchedule, Widget, WidgetMeta } from '../../api'
 import { randomUUID } from '../../uuid'
 import PluginSettingsForm from './PluginSettingsForm'
 
@@ -175,31 +175,89 @@ function WidgetStylePicker({
   </section>
 }
 
+const SILENT_DAYS: SilentDayKey[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
+const SILENT_DAY_LABEL_KEY: Record<SilentDayKey, string> = {
+  mon: 'weekdayMon',
+  tue: 'weekdayTue',
+  wed: 'weekdayWed',
+  thu: 'weekdayThu',
+  fri: 'weekdayFri',
+  sat: 'weekdaySat',
+  sun: 'weekdaySun',
+}
+
+function buildWeeklySchedule(
+  fallbackStart: string,
+  fallbackEnd: string,
+  existing?: SilentWeeklySchedule | null,
+): SilentWeeklySchedule {
+  return Object.fromEntries(
+    SILENT_DAYS.map(day => {
+      const rule = existing?.[day]
+      return [day, rule
+        ? { enabled: Boolean(rule.enabled), start: rule.start || fallbackStart, end: rule.end || fallbackEnd, ...(rule.all_day ? { all_day: true } : {}) }
+        : { enabled: true, start: fallbackStart, end: fallbackEnd }]
+    }),
+  ) as SilentWeeklySchedule
+}
+
 function ScreenSettings({ screen }: { screen: Screen }) {
   const { t } = useTranslation()
   const client = useQueryClient()
+  const [silentEnabled, setSilentEnabled] = useState(screen.silent_enabled)
+  const [silentMode, setSilentMode] = useState<'daily' | 'weekly'>(screen.silent_schedule ? 'weekly' : 'daily')
+  const [silentStart, setSilentStart] = useState(screen.silent_start || '22:00')
+  const [silentEnd, setSilentEnd] = useState(screen.silent_end || '07:00')
+  const [weekly, setWeekly] = useState<SilentWeeklySchedule>(() =>
+    buildWeeklySchedule(screen.silent_start || '22:00', screen.silent_end || '07:00', screen.silent_schedule),
+  )
+  const [saveError, setSaveError] = useState('')
+
+  function updateDay(day: SilentDayKey, patch: Partial<SilentDayRule>) {
+    setWeekly(current => {
+      const next: SilentDayRule = { ...current[day], ...patch }
+      if (!next.all_day) delete next.all_day
+      return { ...current, [day]: next }
+    })
+  }
+
+  function applyMondayTo(days: SilentDayKey[]) {
+    setWeekly(current => {
+      const source = { ...current.mon }
+      const next = { ...current }
+      for (const day of days) next[day] = { ...source }
+      return next
+    })
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    setSaveError('')
     const form = new FormData(event.currentTarget)
-    await api(`/api/v1/admin/screens/${screen.id}`, {
-      method: 'PUT',
-      body: JSON.stringify({
-        name: form.get('name'),
-        width: Number(form.get('width')),
-        height: Number(form.get('height')),
-        color_mode: form.get('color_mode'),
-        panel_layout: form.get('panel_layout'),
-        refresh_seconds: Number(form.get('refresh_seconds')),
-        panel_latency_seconds: Number(form.get('panel_latency_seconds')),
-        timezone: String(form.get('timezone') ?? '').trim(),
-        silent_enabled: form.get('silent_enabled') === 'on',
-        silent_start: String(form.get('silent_start') ?? '').slice(0, 5),
-        silent_end: String(form.get('silent_end') ?? '').slice(0, 5),
-        enabled: form.get('enabled') === 'on',
-      }),
-    })
-    client.invalidateQueries({ queryKey: ['screen', screen.id] })
-    client.invalidateQueries({ queryKey: ['screens'] })
+    try {
+      await api(`/api/v1/admin/screens/${screen.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          name: form.get('name'),
+          width: Number(form.get('width')),
+          height: Number(form.get('height')),
+          color_mode: form.get('color_mode'),
+          panel_layout: form.get('panel_layout'),
+          refresh_seconds: Number(form.get('refresh_seconds')),
+          panel_latency_seconds: Number(form.get('panel_latency_seconds')),
+          timezone: String(form.get('timezone') ?? '').trim(),
+          silent_enabled: silentEnabled,
+          silent_start: silentStart.slice(0, 5),
+          silent_end: silentEnd.slice(0, 5),
+          silent_schedule: silentMode === 'weekly' ? weekly : null,
+          enabled: form.get('enabled') === 'on',
+        }),
+      })
+      client.invalidateQueries({ queryKey: ['screen', screen.id] })
+      client.invalidateQueries({ queryKey: ['screens'] })
+    } catch (reason) {
+      setSaveError(String(reason))
+    }
   }
   return <form className="schema-form" onSubmit={submit}>
     <Field label={t('name')}><input name="name" defaultValue={screen.name} /></Field>
@@ -223,14 +281,58 @@ function ScreenSettings({ screen }: { screen: Screen }) {
     </Field>
     <fieldset className="silent-hours">
       <legend>{t('silentTime')}</legend>
-      <label className="checkbox"><input name="silent_enabled" type="checkbox" defaultChecked={screen.silent_enabled} /> {t('silentEnabled')}</label>
-      <div className="grid-2">
-        <Field label={t('silentStart')}><input name="silent_start" type="time" required defaultValue={screen.silent_start || '22:00'} /></Field>
-        <Field label={t('silentEnd')}><input name="silent_end" type="time" required defaultValue={screen.silent_end || '07:00'} /></Field>
-      </div>
+      <label className="checkbox"><input name="silent_enabled" type="checkbox" checked={silentEnabled} onChange={event => setSilentEnabled(event.target.checked)} /> {t('silentEnabled')}</label>
+      {silentEnabled && <>
+        <div className="silent-mode-switch" role="tablist" aria-label={t('silentTime')}>
+          <button type="button" className={silentMode === 'daily' ? 'active' : ''} onClick={() => setSilentMode('daily')}>{t('silentModeDaily')}</button>
+          <button type="button" className={silentMode === 'weekly' ? 'active' : ''} onClick={() => {
+            if (silentMode !== 'weekly') {
+              setWeekly(current => screen.silent_schedule ? current : buildWeeklySchedule(silentStart, silentEnd))
+              setSilentMode('weekly')
+            }
+          }}>{t('silentModeWeekly')}</button>
+        </div>
+        {silentMode === 'daily'
+          ? <div className="grid-2">
+              <Field label={t('silentStart')}><input name="silent_start" type="time" required value={silentStart} onChange={event => setSilentStart(event.target.value)} /></Field>
+              <Field label={t('silentEnd')}><input name="silent_end" type="time" required value={silentEnd} onChange={event => setSilentEnd(event.target.value)} /></Field>
+            </div>
+          : <>
+              <div className="silent-week-actions">
+                <button type="button" onClick={() => applyMondayTo(['mon', 'tue', 'wed', 'thu', 'fri'])}>{t('silentCopyWeekdays')}</button>
+                <button type="button" onClick={() => applyMondayTo(SILENT_DAYS)}>{t('silentCopyAll')}</button>
+              </div>
+              <div className="silent-day-list">
+                {SILENT_DAYS.map(day => {
+                  const rule = weekly[day]
+                  return <div className={`silent-day-row${rule.enabled ? '' : ' disabled'}`} key={day}>
+                    <div className="silent-day-head">
+                      <label className="silent-day-toggle">
+                        <input type="checkbox" checked={rule.enabled} onChange={event => updateDay(day, { enabled: event.target.checked })} />
+                        <span>{t(SILENT_DAY_LABEL_KEY[day])}</span>
+                      </label>
+                      {rule.enabled
+                        ? <label className="silent-day-allday">
+                            <input type="checkbox" checked={Boolean(rule.all_day)} onChange={event => updateDay(day, { all_day: event.target.checked })} />
+                            <span>{t('silentAllDay')}</span>
+                          </label>
+                        : <span className="silent-day-off">{t('silentDayOff')}</span>}
+                    </div>
+                    {rule.enabled && !rule.all_day && <div className="silent-day-times">
+                      <input type="time" required aria-label={`${t(SILENT_DAY_LABEL_KEY[day])} ${t('silentStart')}`} value={rule.start} onChange={event => updateDay(day, { start: event.target.value })} />
+                      <span>–</span>
+                      <input type="time" required aria-label={`${t(SILENT_DAY_LABEL_KEY[day])} ${t('silentEnd')}`} value={rule.end} onChange={event => updateDay(day, { end: event.target.value })} />
+                    </div>}
+                    {rule.enabled && rule.all_day && <div className="silent-day-allday-note">00:00 – 24:00</div>}
+                  </div>
+                })}
+              </div>
+            </>}
+      </>}
       <p className="field-hint">{t('silentHint')}</p>
     </fieldset>
     <label className="checkbox"><input name="enabled" type="checkbox" defaultChecked={screen.enabled} /> {t('screenEnabled')}</label>
+    {saveError && <p className="error">{saveError}</p>}
     <Button type="submit"><Save size={15} />{t('save')}</Button>
   </form>
 }
@@ -713,7 +815,7 @@ export default function EditorPage() {
   }
 
   if (!screen) return <p>Loading…</p>
-  return <><header className="page-header"><div><Link className="breadcrumb" href="/">Screens <ChevronRight size={14} /></Link><h1>{screen.name}</h1><p className="muted">{screen.width} × {screen.height} · {screen.color_mode.toUpperCase()}{screen.silent_active ? ` · ${t('silentActive')}` : screen.silent_enabled ? ` · ${t('silentTime')} ${screen.silent_start}–${screen.silent_end}` : ''}{dirty ? ` · ${t('unsaved')}` : ''}</p></div><div className="screen-actions"><input ref={importRef} className="sr-only" type="file" accept="application/json,.json" onChange={event => { const file = event.target.files?.[0]; if (file) void importScreen(file) }} /><Button variant="danger" onClick={() => void deleteScreen()} disabled={deleting}><Trash2 size={16} />{deleting ? t('deleting') : t('delete')}</Button><Button variant="outline" onClick={() => void exportScreen()}><Download size={16} />{t('exportScreen')}</Button><Button variant="outline" onClick={() => importRef.current?.click()}><FileUp size={16} />{t('importOverwrite')}</Button><Button onClick={saveLayout} disabled={!dirty}><Save size={16} />{t('saveLayout')}</Button><Button variant="outline" onClick={render} disabled={dirty || rendering} title={dirty ? t('saveBeforeRender') : ''}><RefreshCw size={16} />{rendering ? t('updating') : t('render')}</Button></div></header>
+  return <><header className="page-header"><div><Link className="breadcrumb" href="/">Screens <ChevronRight size={14} /></Link><h1>{screen.name}</h1><p className="muted">{screen.width} × {screen.height} · {screen.color_mode.toUpperCase()}{screen.silent_active ? ` · ${t('silentActive')}` : screen.silent_enabled ? ` · ${t('silentTime')} ${screen.silent_schedule ? t('silentWeeklyBadge') : `${screen.silent_start}–${screen.silent_end}`}` : ''}{dirty ? ` · ${t('unsaved')}` : ''}</p></div><div className="screen-actions"><input ref={importRef} className="sr-only" type="file" accept="application/json,.json" onChange={event => { const file = event.target.files?.[0]; if (file) void importScreen(file) }} /><Button variant="danger" onClick={() => void deleteScreen()} disabled={deleting}><Trash2 size={16} />{deleting ? t('deleting') : t('delete')}</Button><Button variant="outline" onClick={() => void exportScreen()}><Download size={16} />{t('exportScreen')}</Button><Button variant="outline" onClick={() => importRef.current?.click()}><FileUp size={16} />{t('importOverwrite')}</Button><Button onClick={saveLayout} disabled={!dirty}><Save size={16} />{t('saveLayout')}</Button><Button variant="outline" onClick={render} disabled={dirty || rendering} title={dirty ? t('saveBeforeRender') : ''}><RefreshCw size={16} />{rendering ? t('updating') : t('render')}</Button></div></header>
     {saveError && <p className="error">{saveError}</p>}
     <div className="editor-layout">
       <PluginPalette plugins={plugins} language={i18n.language} availableColors={screen.available_colors} onAdd={addWidget} />
@@ -760,6 +862,6 @@ export default function EditorPage() {
           </div>
         </section>
       </section>
-      <aside className="card inspector"><h3>{activeMeta ? localized(activeMeta.title, i18n.language, activeMeta.type) : t('editor')}</h3>{active && activeMeta ? <><div className="geometry-editor"><h4>{t('positionAndSize')}</h4><div className="geometry-grid"><Field label="X"><input type="number" value={active.x} onChange={event => updateGeometry('x', Number(event.target.value))} /></Field><Field label="Y"><input type="number" value={active.y} onChange={event => updateGeometry('y', Number(event.target.value))} /></Field><Field label={t('width')}><input type="number" min="1" value={active.width} onChange={event => updateGeometry('width', Number(event.target.value))} /></Field><Field label={t('height')}><input type="number" min="1" value={active.height} onChange={event => updateGeometry('height', Number(event.target.value))} /></Field></div><details className="alignment-margin" key={active.id}><summary><ChevronRight size={14} />{t('alignmentMargin')}</summary><div className="geometry-grid"><Field label={t('top')}><input type="number" min="0" max={screen.height - active.height} value={active.alignment_margin.top} onChange={event => updateAlignmentMargin('top', Number(event.target.value))} /></Field><Field label={t('bottom')}><input type="number" min="0" max={screen.height - active.height} value={active.alignment_margin.bottom} onChange={event => updateAlignmentMargin('bottom', Number(event.target.value))} /></Field><Field label={t('left')}><input type="number" min="0" max={screen.width - active.width} value={active.alignment_margin.left} onChange={event => updateAlignmentMargin('left', Number(event.target.value))} /></Field><Field label={t('right')}><input type="number" min="0" max={screen.width - active.width} value={active.alignment_margin.right} onChange={event => updateAlignmentMargin('right', Number(event.target.value))} /></Field></div></details></div><WidgetStylePicker meta={activeMeta} value={String(active.config.style_id || activeMeta.defaultStyle || 'default')} language={i18n.language} availableColors={screen.available_colors} onChange={styleId => changeWidgetStyle(active, activeMeta, styleId)} />{activeMeta.sharedFields?.length ? <DataSourcePicker meta={activeMeta} widget={active} sources={sourcesQuery.data || []} onChange={patch => updateWidget(active, patch)} /> : null}<PluginSettingsForm meta={active.data_source_id ? filterMetaFields(activeMeta, field => !(activeMeta.sharedFields || []).includes(field)) : activeMeta} value={active.config} language={i18n.language} availableColors={screen.available_colors} onChange={config => updateWidget(active, { config })} /><Button variant="danger" onClick={() => deleteWidget(active.id)}>{t('delete')}</Button></> : <ScreenSettings screen={screen} />}</aside>
+      <aside className="card inspector"><h3>{activeMeta ? localized(activeMeta.title, i18n.language, activeMeta.type) : t('editor')}</h3>{active && activeMeta ? <><div className="geometry-editor"><h4>{t('positionAndSize')}</h4><div className="geometry-grid"><Field label="X"><input type="number" value={active.x} onChange={event => updateGeometry('x', Number(event.target.value))} /></Field><Field label="Y"><input type="number" value={active.y} onChange={event => updateGeometry('y', Number(event.target.value))} /></Field><Field label={t('width')}><input type="number" min="1" value={active.width} onChange={event => updateGeometry('width', Number(event.target.value))} /></Field><Field label={t('height')}><input type="number" min="1" value={active.height} onChange={event => updateGeometry('height', Number(event.target.value))} /></Field></div><details className="alignment-margin" key={active.id}><summary><ChevronRight size={14} />{t('alignmentMargin')}</summary><div className="geometry-grid"><Field label={t('top')}><input type="number" min="0" max={screen.height - active.height} value={active.alignment_margin.top} onChange={event => updateAlignmentMargin('top', Number(event.target.value))} /></Field><Field label={t('bottom')}><input type="number" min="0" max={screen.height - active.height} value={active.alignment_margin.bottom} onChange={event => updateAlignmentMargin('bottom', Number(event.target.value))} /></Field><Field label={t('left')}><input type="number" min="0" max={screen.width - active.width} value={active.alignment_margin.left} onChange={event => updateAlignmentMargin('left', Number(event.target.value))} /></Field><Field label={t('right')}><input type="number" min="0" max={screen.width - active.width} value={active.alignment_margin.right} onChange={event => updateAlignmentMargin('right', Number(event.target.value))} /></Field></div></details></div><WidgetStylePicker meta={activeMeta} value={String(active.config.style_id || activeMeta.defaultStyle || 'default')} language={i18n.language} availableColors={screen.available_colors} onChange={styleId => changeWidgetStyle(active, activeMeta, styleId)} />{activeMeta.sharedFields?.length ? <DataSourcePicker meta={activeMeta} widget={active} sources={sourcesQuery.data || []} onChange={patch => updateWidget(active, patch)} /> : null}<PluginSettingsForm meta={active.data_source_id ? filterMetaFields(activeMeta, field => !(activeMeta.sharedFields || []).includes(field)) : activeMeta} value={active.config} language={i18n.language} availableColors={screen.available_colors} onChange={config => updateWidget(active, { config })} /><Button variant="danger" onClick={() => deleteWidget(active.id)}>{t('delete')}</Button></> : <ScreenSettings key={`${screen.id}:${screen.silent_enabled}:${screen.silent_start}:${screen.silent_end}:${JSON.stringify(screen.silent_schedule)}`} screen={screen} />}</aside>
     </div></>
 }

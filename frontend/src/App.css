@@ -120,4 +120,22 @@
 .field-hint{display:block;margin:0;color:#71717a;font-size:11px;font-weight:400;line-height:1.45}
 .silent-hours{margin:0;padding:10px;border:1px solid #e4e4e7;border-radius:8px;display:grid;gap:10px}
 .silent-hours legend{padding:0 4px;font-size:12px}
+.silent-mode-switch{display:grid;grid-template-columns:1fr 1fr;border:1px solid #d4d4d8;border-radius:7px;overflow:hidden;background:#fff}
+.silent-mode-switch button{border:0;border-right:1px solid #d4d4d8;padding:6px 5px;background:transparent;color:#52525b;cursor:pointer;font-size:11px;font-weight:600}
+.silent-mode-switch button:last-child{border-right:0}
+.silent-mode-switch button.active{background:#18181b;color:#fff}
+.silent-week-actions{display:flex;gap:6px;flex-wrap:wrap}
+.silent-week-actions button{border:1px solid #d4d4d8;border-radius:6px;background:#fafafa;color:#3f3f46;padding:4px 7px;font-size:10px;font-weight:600;cursor:pointer}
+.silent-week-actions button:hover{background:#f4f4f5;color:#18181b}
+.silent-day-list{display:grid;gap:6px}
+.silent-day-row{border:1px solid #e4e4e7;border-radius:7px;padding:7px 8px;background:#fff;display:grid;gap:6px}
+.silent-day-row.disabled{background:#fafafa;color:#71717a}
+.silent-day-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.silent-day-toggle,.silent-day-allday{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;cursor:pointer}
+.silent-day-allday{font-size:10px;color:#52525b}
+.silent-day-off{font-size:10px;color:#a1a1aa}
+.silent-day-times{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:5px}
+.silent-day-times input{width:100%;min-width:0;border:1px solid #d4d4d8;border-radius:6px;background:#fff;padding:5px 6px;font-size:11px}
+.silent-day-times span{color:#71717a;font-size:11px}
+.silent-day-allday-note{font-size:11px;color:#52525b}
 .checkbox{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600}

@@ -19,7 +19,7 @@ import {
   isSessionExpired,
 } from "../security.js";
 import { renderScreen, scheduleScreen, unscheduleScreen } from "../scheduler.js";
-import { isSilentAt, isValidClock, isValidTimeZone } from "../silent-time.js";
+import { isSilentAt, isValidClock, isValidTimeZone, parseSilentWeeklySchedule } from "../silent-time.js";
 import { runDataSource } from "../widgets/data-runner.js";
 import { registry } from "../widgets/registry.js";
 import { createClaudeAuthorization, exchangeClaudeAuthorization, parseClaudeOAuthCredentials } from "../claude-oauth.js";
@@ -42,7 +42,7 @@ type Account = typeof adminUsers.$inferSelect;
 type Screen = typeof screens.$inferSelect;
 type Widget = typeof widgetInstances.$inferSelect;
 type Json = Record<string, unknown>;
-type ScreenValues = Pick<Screen, "name" | "width" | "height" | "colorMode" | "panelLayout" | "refreshSeconds" | "panelLatencySeconds" | "timezone" | "silentEnabled" | "silentStart" | "silentEnd" | "enabled">;
+type ScreenValues = Pick<Screen, "name" | "width" | "height" | "colorMode" | "panelLayout" | "refreshSeconds" | "panelLatencySeconds" | "timezone" | "silentEnabled" | "silentStart" | "silentEnd" | "silentSchedule" | "enabled">;
 
 const now = (): string => new Date().toISOString();
 const object = (value: unknown): Json => value && typeof value === "object" && !Array.isArray(value) ? value as Json : {};
@@ -209,6 +209,7 @@ function screenJson(row: Screen, owners?: Map<string, string>): Json {
     available_colors: colorModeColors(row.colorMode),
     refresh_seconds: row.refreshSeconds, panel_latency_seconds: row.panelLatencySeconds, timezone: row.timezone,
     silent_enabled: row.silentEnabled, silent_start: row.silentStart, silent_end: row.silentEnd,
+    silent_schedule: row.silentSchedule ?? null,
     silent_active: isSilentAt(row), enabled: row.enabled,
     owner_id: row.ownerId, owner_username: ownerName(row.ownerId, owners),
     current_snapshot_id: row.currentSnapshotId, created_at: row.createdAt, updated_at: row.updatedAt,
@@ -271,13 +272,14 @@ function parseScreen(body: unknown, allowLegacyPanelLayout = false): ScreenValue
   const silentStart = String(value.silent_start ?? "22:00");
   const silentEnd = String(value.silent_end ?? "07:00");
   const silentEnabled = bool(value.silent_enabled, false);
+  const silentSchedule = parseSilentWeeklySchedule(value.silent_schedule);
   if (!name || name.length > 120 || width < 16 || width > 4096 || height < 16 || height > 4096 ||
       !isColorMode(colorMode) || refreshSeconds < 2 || refreshSeconds > 86400 ||
       panelLatencySeconds < 0 || panelLatencySeconds > 86400 ||
       !isPanelLayout(panelLayout) || !layoutSupportsColorMode(panelLayout, colorMode) ||
       (panelLayout === "dual-panel-left-right" && width % 2 !== 0) ||
       !isValidTimeZone(timezone) || !isValidClock(silentStart) || !isValidClock(silentEnd) ||
-      (silentEnabled && silentStart === silentEnd) ||
+      (silentEnabled && !silentSchedule && silentStart === silentEnd) ||
       (value.silent_enabled !== undefined && typeof value.silent_enabled !== "boolean") ||
       (value.enabled !== undefined && typeof value.enabled !== "boolean")) {
     throw new Error("Invalid screen configuration");
@@ -285,7 +287,7 @@ function parseScreen(body: unknown, allowLegacyPanelLayout = false): ScreenValue
   return {
     name, width, height, colorMode,
     panelLayout: panelLayout as Screen["panelLayout"],
-    refreshSeconds, panelLatencySeconds, timezone, silentEnabled, silentStart, silentEnd,
+    refreshSeconds, panelLatencySeconds, timezone, silentEnabled, silentStart, silentEnd, silentSchedule,
     enabled: bool(value.enabled, true),
   };
 }

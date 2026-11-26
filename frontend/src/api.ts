@@ -17,6 +17,17 @@ export type ManagedUser = {
   created_at: string
 }
 
+export type SilentDayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'
+
+export type SilentDayRule = {
+  enabled: boolean
+  start: string
+  end: string
+  all_day?: boolean
+}
+
+export type SilentWeeklySchedule = Record<SilentDayKey, SilentDayRule>
+
 export type Screen = {
   id: string
   name: string
@@ -31,6 +42,7 @@ export type Screen = {
   silent_enabled: boolean
   silent_start: string
   silent_end: string
+  silent_schedule: SilentWeeklySchedule | null
   silent_active: boolean
   enabled: boolean
   owner_id: string
